@@ -553,6 +553,12 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--blue);cursor:poin
 .cfg-dlg .chk-grid{display:flex;gap:20px;padding-top:6px;font-size:12.5px}
 .cfg-empty{padding:36px;text-align:center;color:#9AA6B8;font-size:12.5px}
 
+
+/* ===== V16 质控列表：状态/结果 按范围分两侧显示 ===== */
+.qc-cell{display:flex;flex-direction:column;gap:1px;line-height:1.45}
+.qc-cell .qc-line{white-space:nowrap;font-size:12.5px;color:#1F2937}
+.qc-cell .qc-lb{color:#86909C}
+.qc-cell .st-dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:1px}
 </style>
 </head>
 <body>
@@ -829,7 +835,7 @@ var QC_NAMES = ['黎明','王清','赵敏','孙丽','周强','吴静','郑伟','
 var QC_DEPT  = ['口腔门诊','影像科','放射科','无'];
 var QC_PART  = ['胸部','颅脑','腹部'];
 var QC_TYPE  = ['CT - 平扫','CT - 增强','MR - 平扫'];
-var QC_SCOPE = ['报告','报告+图像','图像'];
+var QC_SCOPE = ['报告','报告+影像','影像'];
 var QC_GRADE = [['甲',88],['乙',77],['乙',75],['丙',71],['丙',68],['丁',62]];
 
 var QC2 = (function(){
@@ -838,13 +844,16 @@ var QC2 = (function(){
   [
     { name:'黎明', pid:'PAT2026', dept:'口腔门诊', org:'HUAXI', sid:'CN20260734568', sex:'男',
       time:'2026-10-25 10:30:21', type:'CT - 平扫', part:'胸部', scope:'报告', state:'报告：成功',
-      sys:'报告：乙 75', tmp:'报告：乙 75' },
+      sys:'报告：乙 75', tmp:'报告：乙 75', stRep:'成功', stImg:'成功',
+      sysRep:'乙 75', sysImg:'乙 78' },
     { name:'王清', pid:'PAT2026', dept:'口腔门诊', org:'HUAXI', sid:'CN20260734567', sex:'男',
       time:'2026-10-24 10:30:21', type:'CT - 平扫', part:'胸部', scope:'报告', state:'报告：成功',
-      sys:'报告：丙 71', tmp:'报告：丙 71' },
+      sys:'报告：丙 71', tmp:'报告：丙 71', stRep:'成功', stImg:'失败',
+      sysRep:'丙 71', sysImg:'丙 66' },
     { name:'HX胸部CT二批次患者0…', pid:'无', dept:'无', org:'huaxi',
       sid:'1.2840.113619.2.476,…', sex:'无', time:'2026-10-19 05:57:00', type:'CT - 平扫',
-      part:'胸部', scope:'报告', state:'报告：成功', sys:'报告：乙 77', tmp:'报告：丙 68' }
+      part:'胸部', scope:'报告+影像', state:'报告：成功', sys:'报告：乙 77', tmp:'报告：丙 68',
+      stRep:'成功', stImg:'失败', sysRep:'乙 77', sysImg:'甲 92' }
   ].forEach(function(r, i){ r.idx = i + 1; out.push(r); });
 
   var base = new Date(2026, 9, 19, 5, 57, 0);
@@ -867,9 +876,13 @@ var QC2 = (function(){
       type: QC_TYPE[i % 3],
       part: QC_PART[i % 3],
       scope: QC_SCOPE[i % 3],
-      state: i % 23 === 0 ? '报告：质控中' : (i % 17 === 0 ? '报告：失败' : '报告：成功'),
+      state: i % 23 === 0 ? '报告：计算中' : (i % 17 === 0 ? '报告：失败' : (i % 31 === 0 ? '报告：未开始' : '报告：成功')),
       sys: '报告：' + g[0] + ' ' + (g[1] - (i % 5)),
-      tmp: '报告：' + g2[0] + ' ' + (g2[1] - (i % 4))
+      tmp: '报告：' + g2[0] + ' ' + (g2[1] - (i % 4)),
+      stRep: i % 31 === 0 ? '未开始' : (i % 23 === 0 ? '计算中' : (i % 17 === 0 ? '失败' : '成功')),
+      stImg: i % 27 === 0 ? '未开始' : (i % 19 === 0 ? '失败' : (i % 13 === 0 ? '计算中' : '成功')),
+      sysRep: g[0] + ' ' + (g[1] - (i % 5)),
+      sysImg: g2[0] + ' ' + (g2[1] - (i % 3))
     });
   }
   return out;
@@ -885,19 +898,22 @@ var QC2_BASE = [
   { k:'time',  t:'检查日期',     w:158, f:'date', sort:true },
   { k:'type',  t:'检查类型',     w:126, f:'select', opts:['CT - 平扫','CT - 增强','MR - 平扫'] },
   { k:'part',  t:'部位',         w:96,  f:'select', opts:['胸部','颅脑','腹部'] },
-  { k:'scope', t:'质控范围',     w:118, f:'select', opts:['报告','报告+图像','图像'] },
-  { k:'state', t:'质控状态',     w:120, f:'select', opts:['报告：成功','报告：质控中','报告：失败'], sort:true }
+  { k:'scope', t:'质控范围',     w:118, f:'select', opts:['报告','报告+影像','影像'] },
+  { k:'state', t:'质控状态',     w:132, f:'select', opts:['未开始','成功','失败','计算中'], sort:true }
 ];
 
 QC2.forEach(function(r, i){
   r.audit = ((i % 5) < 2) ? '已审核' : '未审核';
   r.ares  = (r.audit === '已审核') ? r.tmp : '—';
+  /* 影像 / 报告两侧的审核结果：未审核时该侧为 — */
+  r.audRep = (r.audit === '已审核') ? r.sysRep : '—';
+  r.audImg = (r.audit === '已审核') ? r.sysImg : '—';
 });
 /* 质控列表：质控结果 / 审核状态 / 审核结果 */
 var QC2_COLS = QC2_BASE.concat([
-  { k:'sys',   t:'质控结果',     w:112, f:'select', opts:['甲','乙','丙','丁'] },
+  { k:'sys',   t:'质控结果',     w:132, f:'select', opts:['甲','乙','丙','丁'] },
   { k:'audit', t:'审核状态',     w:104, f:'select', opts:['已审核','未审核'] },
-  { k:'ares',  t:'审核结果',     w:112, f:'select', opts:['甲','乙','丙','丁'] }
+  { k:'ares',  t:'审核结果',     w:132, f:'select', opts:['甲','乙','丙','丁'] }
 ]);
 
 var QC2_F = {};
@@ -912,6 +928,47 @@ function qc2Val(r, k){
   }
   return r[k];
 }
+/* 质控范围决定展示哪几侧：报告 / 影像 / 两侧都展示（影像在上、报告在下） */
+var QC_SIDES = ['影像','报告'];
+function qcSidesOf(scope){
+  if (scope === '报告') return ['报告'];
+  if (scope === '影像') return ['影像'];
+  return ['影像','报告'];
+}
+function qcSideVal(r, k, side){
+  var img = (side === '影像');
+  if (k === 'state') return img ? (r.stImg || '未开始') : (r.stRep || '未开始');
+  if (k === 'sys')   return img ? (r.sysImg || '—') : (r.sysRep || '—');
+  if (k === 'ares')  return img ? (r.audImg || '—') : (r.audRep || '—');
+  return '';
+}
+function qcSelMatch(r, k, f){
+  if (k === 'state') return qcSidesOf(r.scope).some(function(s){ return qcSideVal(r, k, s) === f; });
+  if (k === 'sys' || k === 'ares'){
+    return qcSidesOf(r.scope).some(function(s){
+      var v = qcSideVal(r, k, s);
+      return v && v !== '—' && v.charAt(0) === f;
+    });
+  }
+  return qc2Val(r, k) === f;
+}
+function qcCellHTML(r, k){
+  var sides = qcSidesOf(r.scope);
+  return '<div class="qc-cell">' + sides.map(function(s){
+    var v = qcSideVal(r, k, s);
+    var empty = (!v || v === '—');
+    var dot = '';
+    if (k === 'state'){
+      var col = v.indexOf('成功') >= 0 ? 'var(--ok)'
+              : (v.indexOf('失败') >= 0 ? 'var(--bad)'
+              : (v.indexOf('计算中') >= 0 ? 'var(--warn)' : '#C8CEDA'));
+      dot = '<span class="st-dot" style="background:' + col + '"></span>';
+    }
+    var body = empty ? '<span style="color:#B6BECC">—</span>' : (dot + esc(v));
+    return '<div class="qc-line"><span class="qc-lb">' + s + '：</span>' + body + '</div>';
+  }).join('') + '</div>';
+}
+
 function qc2Filtered(F, COLS){
   F = F || QC2_F; COLS = COLS || QC2_COLS;
   return QC2.filter(function(r){
@@ -922,7 +979,7 @@ function qc2Filtered(F, COLS){
         if (f.from && r.time.slice(0,10) < f.from) return false;
         if (f.to   && r.time.slice(0,10) > f.to)   return false;
       } else if (c.f === 'select') {
-        if (f && qc2Val(r, c.k) !== f) return false;
+        if (f && !qcSelMatch(r, c.k, f)) return false;
       } else if (c.f === 'text') {
         if (f && String(r[c.k]).toUpperCase().indexOf(f.toUpperCase()) < 0) return false;
       }
@@ -1006,14 +1063,10 @@ function renderList(V){
          + (on ? ' checked' : '') + '></td>';
       cols.forEach(function(c){
         var v = esc(r[c.k]);
-        if (c.k === 'state') {
-          var col = r.state.indexOf('成功') >= 0 ? 'var(--ok)' : (r.state.indexOf('失败') >= 0 ? 'var(--bad)' : 'var(--warn)');
-          v = '<span class="st-dot" style="background:' + col + '"></span>' + esc(r.state);
+        if (c.k === 'state' || c.k === 'sys' || c.k === 'ares') {
+          v = qcCellHTML(r, c.k);
         }
         if (c.k === 'name' || c.k === 'sid') v = '<span class="ell" title="' + esc(r[c.k]) + '">' + esc(r[c.k]) + '</span>';
-        if (c.k === 'ares' && (r.ares === '—' || !r.ares)) {
-          v = '<span style="color:#B6BECC">—</span>';
-        }
         if (c.k === 'audit') {
           var acol = r.audit === '已审核' ? '#16A34A' : '#FA8C16';
           v = '<span class="st-dot" style="background:' + acol + '"></span>' + esc(r.audit);
@@ -1198,7 +1251,7 @@ function qcAudit(sid){
     +   '<button class="btn primary" id="qcPass">审核通过</button></div>'
     + '</div>');
   document.getElementById('qcPass').onclick = function(){
-    r.state = '报告：成功'; r.tmp = r.sys;
+    r.state = '报告：成功'; r.tmp = r.sys; r.stRep = '成功'; r.audit = '已审核'; r.audRep = r.sysRep; r.audImg = (r.scope === '报告' ? r.audImg : r.sysImg);
     dgClose(); renderLists(); toast('审核通过，已写入暂存审核结果');
   };
   document.getElementById('qcReject').onclick = function(){ dgClose(); toast('已退回整改：' + r.sid); };
